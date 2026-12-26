@@ -223,8 +223,9 @@ const SHAPES = make([
 let chars = true, shown;
 
 // ملفات الموديلات: robot.glb للقبضة و 1.glb .. 5.glb لعدد الصوابع
-['robot','1','2','3','4','5'].forEach((file, n) => {
-  new GLTFLoader().load(file + '.glb', ({ scene: obj, animations }) => {
+[['robot'], ['1', 'animated_rexy1', 'animated rexy1'], ['2', 'animated astromaut2'],
+ ['3', 'femalm Shark3', 'female Shark3'], ['4', 'ouroboros Snake4'], ['5']].forEach((files, n) => {
+  const load = i => files[i] && new GLTFLoader().load(encodeURIComponent(files[i]) + '.glb', ({ scene: obj, animations }) => {
     const bounds = new THREE.Box3().setFromObject(obj);
     const size = bounds.getSize(new THREE.Vector3());
     const k = 3.4 / Math.max(size.x, size.y, size.z);
@@ -236,10 +237,11 @@ let chars = true, shown;
     CHARS[n].name = '';
     if (animations.length) {
       const mixer = new THREE.AnimationMixer(obj);
-      animations.forEach(a => mixer.clipAction(a).play());
+      mixer.clipAction(animations[0]).play();
       holder.userData.tick = t => mixer.setTime(t);
     }
-  }, undefined, () => console.log(file + '.glb not loaded'));
+  }, undefined, () => load(i + 1));   // جرّب الاسم اللي بعده
+  load(0);
 });
 
 // ---------- قراءة الإيد ----------
