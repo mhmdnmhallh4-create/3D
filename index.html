@@ -26,6 +26,7 @@
 </script>
 <script type="module">
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 const $ = id => document.getElementById(id);
@@ -98,8 +99,20 @@ function robot() {
     add(g, box(0.3,0.38,0.34,0.1), WHITE, k*0.27,-0.85,0);
     add(g, box(0.38,0.2,0.55,0.09), BLUE, k*0.27,-1.12,0.08);
   }
-  g.userData.tick = t => arms.forEach((a, i) =>
-    a.rotation.z = (i ? 1 : -1) * (i ? 1.7 + Math.sin(t*6)*0.5 : 0.35 + Math.sin(t*2)*0.1));
+  // نار من الإيد
+  const flames = Array.from({length:70}, () => add(arms[1], ball(1), new THREE.MeshBasicMaterial(
+    { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })));
+  g.userData.tick = t => {
+    arms[0].rotation.z = -0.35 - Math.sin(t*2)*0.1;
+    arms[1].rotation.z = 1.6 + Math.sin(t*2)*0.15;
+    flames.forEach((f, i) => {
+      const life = (t*1.8 + i/flames.length) % 1, spread = life * 0.35;
+      f.position.set(Math.sin(i*12.9 + t*9)*spread, -1.05 - life*1.3, Math.cos(i*7.3 + t*11)*spread);
+      f.scale.setScalar(0.07 + life*0.14);
+      f.material.color.setHSL(0.14 - life*0.13, 1, 0.55);
+      f.material.opacity = (1 - life) * 0.7;
+    });
+  };
   return g;
 }
 function rocket() {
@@ -208,6 +221,26 @@ const SHAPES = make([
   ['عقدة', gem(new THREE.TorusKnotGeometry(0.65,0.22,128,24), 0xff4fb8)],
 ]);
 let chars = true, shown;
+
+// ملفات الموديلات: robot.glb للقبضة و 1.glb .. 5.glb لعدد الصوابع
+['robot','1','2','3','4','5'].forEach((file, n) => {
+  new GLTFLoader().load(file + '.glb', ({ scene: obj, animations }) => {
+    const bounds = new THREE.Box3().setFromObject(obj);
+    const size = bounds.getSize(new THREE.Vector3());
+    const k = 3.4 / Math.max(size.x, size.y, size.z);
+    obj.scale.multiplyScalar(k);
+    obj.position.sub(bounds.getCenter(new THREE.Vector3()).multiplyScalar(k));
+    const holder = CHARS[n].model;
+    holder.clear(); holder.add(obj);
+    holder.userData.tick = undefined;
+    CHARS[n].name = '';
+    if (animations.length) {
+      const mixer = new THREE.AnimationMixer(obj);
+      animations.forEach(a => mixer.clipAction(a).play());
+      holder.userData.tick = t => mixer.setTime(t);
+    }
+  }, undefined, () => console.log(file + '.glb not loaded'));
+});
 
 // ---------- قراءة الإيد ----------
 const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],
