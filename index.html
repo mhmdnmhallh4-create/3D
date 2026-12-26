@@ -222,24 +222,46 @@ const SHAPES = make([
 ]);
 let chars = true, shown;
 
+// قياس الموديل وهو بيتحرك فعلاً
+function measure(obj, mixer, duration) {
+  const box = new THREE.Box3(), v = new THREE.Vector3();
+  for (let f = 0; f < 5; f++) {
+    mixer?.setTime(duration * f / 5);
+    obj.updateMatrixWorld(true);
+    obj.traverse(m => {
+      if (!m.isMesh) return;
+      m.frustumCulled = false;
+      m.skeleton?.update();
+      const count = m.geometry.attributes.position.count;
+      const step = Math.max(1, Math.floor(count / 3000));
+      for (let i = 0; i < count; i += step)
+        box.expandByPoint(m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld));
+    });
+  }
+  return box;
+}
+
 // ملفات الموديلات: robot.glb للقبضة و 1.glb .. 5.glb لعدد الصوابع
-[['robot'], ['1', 'animated_rexy1', 'animated rexy1'], ['2', 'animated astromaut2'],
- ['3', 'femalm Shark3', 'female Shark3'], ['4', 'ouroboros Snake4'], ['5']].forEach((files, n) => {
+[['robot'],                                   // قبضة
+ ['earth', '1'],                              // 1
+ ['femalm Shark3', '2'],                      // 2
+ ['bouquet', '3'],                            // 3
+ ['mclaren_w1 (1)', 'mclaren_w1', '4'],       // 4
+ ['animated rexy1', 'animated_rexy1', '5'],   // 5
+].forEach((files, n) => {
   const load = i => files[i] && new GLTFLoader().load(encodeURIComponent(files[i]) + '.glb', ({ scene: obj, animations }) => {
-    const bounds = new THREE.Box3().setFromObject(obj);
+    const mixer = animations.length ? new THREE.AnimationMixer(obj) : null;
+    if (mixer) mixer.clipAction(animations[0]).play();
+    const bounds = measure(obj, mixer, animations[0]?.duration || 0);
     const size = bounds.getSize(new THREE.Vector3());
-    const k = 3.4 / Math.max(size.x, size.y, size.z);
-    obj.scale.multiplyScalar(k);
-    obj.position.sub(bounds.getCenter(new THREE.Vector3()).multiplyScalar(k));
+    const k = 3.2 / Math.max(size.x, size.y, size.z);
+    const fit = new THREE.Group();            // تظبيط الحجم والمكان
+    fit.add(obj); fit.scale.setScalar(k);
+    fit.position.copy(bounds.getCenter(new THREE.Vector3())).multiplyScalar(-k);
     const holder = CHARS[n].model;
-    holder.clear(); holder.add(obj);
-    holder.userData.tick = undefined;
+    holder.clear(); holder.add(fit);
+    holder.userData.tick = mixer ? t => mixer.setTime(t) : undefined;
     CHARS[n].name = '';
-    if (animations.length) {
-      const mixer = new THREE.AnimationMixer(obj);
-      mixer.clipAction(animations[0]).play();
-      holder.userData.tick = t => mixer.setTime(t);
-    }
   }, undefined, () => load(i + 1));   // جرّب الاسم اللي بعده
   load(0);
 });
@@ -312,7 +334,8 @@ function loop() {
     const p = hands[0][9];
     pos.x += (p.x - pos.x) * 0.3;
     pos.y += (p.y - 130 - pos.y) * 0.3;
-    const item = (chars ? CHARS : SHAPES)[shape];
+    let item = (chars ? CHARS : SHAPES)[shape];
+    if (chars && shape === 5 && item.name) item = CHARS[0];   // لحد ما الديناصور يحمّل
     drawShape(item, pos.x, pos.y, 90 * scale);
     ctx.font = 'bold 34px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
     ctx.shadowColor = '#000'; ctx.shadowBlur = 8;
